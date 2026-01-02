@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/pet.dart';
 import '../providers/favorites_provider.dart';
 import 'upload_pet_screen.dart';
+import 'my_pets_screen.dart';
 import 'favorites_screen.dart';
 import 'contact_owner_screen.dart';
 import 'profile_screen.dart';
@@ -29,6 +30,15 @@ class HomeScreen extends StatelessWidget {
             },
           ),
           IconButton(
+            icon: const Icon(Icons.list_alt),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const MyPetsScreen()),
+              );
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.person),
             onPressed: () {
               Navigator.push(
@@ -47,31 +57,118 @@ class HomeScreen extends StatelessWidget {
           }
 
           if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-            return const Center(
-              child: Text(
-                'No pets available for adoption',
-                style: TextStyle(fontSize: 18),
+            String errorMessage = 'Error loading pets';
+            final error = snapshot.error;
+            
+            if (error.toString().contains('PERMISSION_DENIED') || 
+                error.toString().contains('permission-denied')) {
+              errorMessage = 'Permission denied. Please check Firestore security rules.';
+            } else if (error.toString().contains('UNAVAILABLE') ||
+                       error.toString().contains('unavailable')) {
+              errorMessage = 'Firestore is unavailable. Please check your internet connection.';
+            } else {
+              errorMessage = 'Error: ${error.toString()}';
+            }
+            
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                    const SizedBox(height: 16),
+                    Text(
+                      errorMessage,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: () {
+                        // Trigger rebuild by using a key or state management
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
               ),
             );
           }
 
-          final pets = snapshot.data!.docs
-              .map((doc) => Pet.fromFirestore(
-                  doc.data() as Map<String, dynamic>, doc.id))
-              .toList();
+          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.pets, size: 64, color: Colors.grey),
+                  SizedBox(height: 16),
+                  Text(
+                    'No pets available for adoption',
+                    style: TextStyle(fontSize: 18),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Be the first to upload a pet!',
+                    style: TextStyle(fontSize: 14, color: Colors.grey),
+                  ),
+                ],
+              ),
+            );
+          }
 
-          return ListView.builder(
-            padding: const EdgeInsets.all(8.0),
-            itemCount: pets.length,
-            itemBuilder: (context, index) {
-              final pet = pets[index];
-              return _PetCard(pet: pet);
-            },
-          );
+          try {
+            final pets = snapshot.data!.docs
+                .map((doc) {
+                  try {
+                    return Pet.fromFirestore(
+                        doc.data() as Map<String, dynamic>, doc.id);
+                  } catch (e) {
+                    // Log error but continue with other pets
+                    debugPrint('Error parsing pet document ${doc.id}: $e');
+                    return null;
+                  }
+                })
+                .where((pet) => pet != null)
+                .cast<Pet>()
+                .toList();
+
+            if (pets.isEmpty) {
+              return const Center(
+                child: Text(
+                  'No valid pets found',
+                  style: TextStyle(fontSize: 18),
+                ),
+              );
+            }
+
+            return ListView.builder(
+              padding: const EdgeInsets.all(8.0),
+              itemCount: pets.length,
+              itemBuilder: (context, index) {
+                final pet = pets[index];
+                return _PetCard(pet: pet);
+              },
+            );
+          } catch (e) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Error parsing pet data: ${e.toString()}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 16),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
         },
       ),
       floatingActionButton: FloatingActionButton(

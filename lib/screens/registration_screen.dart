@@ -37,9 +37,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     }
 
     if (_passwordController.text != _confirmPasswordController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwords do not match')),
-      );
+      Future.delayed(Duration.zero, () {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Passwords do not match')),
+        );
+      });
       return;
     }
 
@@ -65,10 +68,29 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         'phoneNumber': _phoneController.text.trim(),
       });
 
+      // Sign out the newly created user so the app returns to the login flow
+      // (AuthWrapper listens to auth state and would otherwise route to HomeScreen)
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (_) {}
+
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Registration successful!')),
+        // stop loading before showing UI/messages
+        setState(() {
+          _isLoading = false;
+        });
+
+        const duration = Duration(seconds: 2);
+        final controller = ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Registration successful!'),
+            duration: duration,
+          ),
         );
+
+        // wait until the SnackBar disappears before navigating
+        await controller.closed;
+        if (!mounted) return;
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (context) => const LoginScreen()),
@@ -90,6 +112,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         errorMessage = 'Registration failed: ${e.code} - ${e.message ?? "Unknown error"}';
       }
       if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errorMessage),
@@ -99,6 +124,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       }
     } catch (e) {
       if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: ${e.toString()}'),
@@ -107,7 +135,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         );
       }
     } finally {
-      if (mounted) {
+      // ensure loading is cleared if still set
+      if (mounted && _isLoading) {
         setState(() {
           _isLoading = false;
         });
@@ -139,8 +168,11 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   prefixIcon: Icon(Icons.person),
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Please enter your full name';
+                  }
+                  if (value.trim().length < 2) {
+                    return 'Please enter a valid name';
                   }
                   return null;
                 },
@@ -155,12 +187,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 ),
                 keyboardType: TextInputType.emailAddress,
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please enter your email';
-                  }
-                  if (!value.contains('@')) {
-                    return 'Please enter a valid email';
-                  }
+                  final v = value?.trim() ?? '';
+                  if (v.isEmpty) return 'Please enter your email';
+                  final emailRegex = RegExp(r'@gmail.com');
+                  if (!emailRegex.hasMatch(v)) return 'Please enter a valid email';
                   return null;
                 },
               ),
@@ -174,10 +204,20 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 ),
                 keyboardType: TextInputType.phone,
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please enter your phone number';
-                  }
-                  return null;
+                   if (value == null || value.trim().isEmpty) {
+    return 'Phone number is required';
+  }
+
+  final phone = value.trim();
+
+  
+  final regex = RegExp(r'^[6-9]\d{9}$');
+
+  if (!regex.hasMatch(phone)) {
+    return 'Enter a valid 10-digit mobile number';
+  }
+
+  return null; 
                 },
               ),
               const SizedBox(height: 16),
@@ -201,12 +241,34 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 obscureText: _obscurePassword,
                 validator: (value) {
                   if (value == null || value.isEmpty) {
-                    return 'Please enter a password';
-                  }
-                  if (value.length < 6) {
-                    return 'Password must be at least 6 characters';
-                  }
-                  return null;
+    return 'Password is required';
+  }
+
+  if (value.length < 8) {
+    return 'Password must be at least 8 characters';
+  }
+
+  if (!RegExp(r'[A-Z]').hasMatch(value)) {
+    return 'Password must contain at least one uppercase letter';
+  }
+
+  if (!RegExp(r'[a-z]').hasMatch(value)) {
+    return 'Password must contain at least one lowercase letter';
+  }
+
+  if (!RegExp(r'[0-9]').hasMatch(value)) {
+    return 'Password must contain at least one number';
+  }
+
+  if (!RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(value)) {
+    return 'Password must contain at least one special character';
+  }
+
+  if (value.contains(' ')) {
+    return 'Password must not contain spaces';
+  }
+
+  return null;
                 },
               ),
               const SizedBox(height: 16),
@@ -231,9 +293,9 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 ),
                 obscureText: _obscureConfirmPassword,
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please confirm your password';
-                  }
+                  final v = value ?? '';
+                  if (v.trim().isEmpty) return 'Please confirm your password';
+                  if (v != _passwordController.text) return 'Passwords do not match';
                   return null;
                 },
               ),
@@ -254,7 +316,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 onPressed: () {
                   Navigator.pushReplacement(
                     context,
-                    MaterialPageRoute(builder: (context) => const LoginScreen()),
+                    MaterialPageRoute(builder: (context) =>  LoginScreen()),
                   );
                 },
                 child: const Text('Already have an account? Login'),

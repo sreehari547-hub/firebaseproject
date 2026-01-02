@@ -69,16 +69,32 @@ class _LoginScreenState extends State<LoginScreen> {
         errorMessage = 'Wrong password provided.';
       } else if (e.code == 'invalid-email') {
         errorMessage = 'Invalid email address.';
+      } else if (e.code == 'user-disabled') {
+        errorMessage = 'This user account has been disabled.';
+      } else if (e.code == 'too-many-requests') {
+        errorMessage = 'Too many failed login attempts. Please try again later.';
+      } else if (e.code == 'operation-not-allowed') {
+        errorMessage = 'Email/Password authentication is not enabled. Please enable it in Firebase Console.';
+      } else if (e.code == 'network-request-failed') {
+        errorMessage = 'Network error. Please check your internet connection.';
+      } else {
+        errorMessage = 'Login failed: ${e.code} - ${e.message ?? "Unknown error"}';
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(errorMessage)),
+          SnackBar(
+            content: Text(errorMessage),
+            duration: const Duration(seconds: 5),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.toString()}')),
+          SnackBar(
+            content: Text('Error: ${e.toString()}'),
+            duration: const Duration(seconds: 5),
+          ),
         );
       }
     } finally {

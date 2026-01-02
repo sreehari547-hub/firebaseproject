@@ -3,20 +3,35 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/user_model.dart';
 
-class ContactOwnerScreen extends StatelessWidget {
+class ContactOwnerScreen extends StatefulWidget {
   final String ownerId;
 
   const ContactOwnerScreen({super.key, required this.ownerId});
 
+  @override
+  State<ContactOwnerScreen> createState() => _ContactOwnerScreenState();
+}
+
+class _ContactOwnerScreenState extends State<ContactOwnerScreen> {
   Future<void> _launchEmail(String email) async {
     final Uri emailUri = Uri(
       scheme: 'mailto',
       path: email,
     );
-    if (await canLaunchUrl(emailUri)) {
-      await launchUrl(emailUri);
-    } else {
-      throw 'Could not launch email';
+    try {
+      if (await canLaunchUrl(emailUri)) {
+        await launchUrl(emailUri);
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open email client')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error launching email: $e')),
+      );
     }
   }
 
@@ -25,10 +40,20 @@ class ContactOwnerScreen extends StatelessWidget {
       scheme: 'tel',
       path: phone,
     );
-    if (await canLaunchUrl(phoneUri)) {
-      await launchUrl(phoneUri);
-    } else {
-      throw 'Could not launch phone';
+    try {
+      if (await canLaunchUrl(phoneUri)) {
+        await launchUrl(phoneUri);
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not place call from this device')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error launching phone: $e')),
+      );
     }
   }
 
@@ -43,7 +68,7 @@ class ContactOwnerScreen extends StatelessWidget {
       body: FutureBuilder<DocumentSnapshot>(
         future: FirebaseFirestore.instance
             .collection('users')
-            .doc(ownerId)
+            .doc(widget.ownerId)
             .get(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -61,7 +86,7 @@ class ContactOwnerScreen extends StatelessWidget {
           }
 
           final userData = snapshot.data!.data() as Map<String, dynamic>;
-          final owner = UserModel.fromFirestore(userData, ownerId);
+          final owner = UserModel.fromFirestore(userData, widget.ownerId);
 
           return Padding(
             padding: const EdgeInsets.all(16.0),
